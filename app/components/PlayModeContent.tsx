@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
-import type { Chord } from "@/app/generated/prisma/client";
+import type { Chord } from "@/app/lib/chord-data";
 import { getRandomChord } from "@/app/lib/chords";
 import ChordCard from "@/app/components/ChordCard";
 import LiveMicStream from "@/app/components/LiveMicStream";

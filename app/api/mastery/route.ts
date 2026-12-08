@@ -1,6 +1,6 @@
 import { getCurrentUser } from "@/app/lib/auth";
 import { prisma } from "@/app/lib/prisma";
-import { Prisma } from "@/app/generated/prisma/client";
+import { getChordById } from "@/app/lib/chord-data";
 
 export async function POST(request: Request) {
   const user = await getCurrentUser();
@@ -11,6 +11,12 @@ export async function POST(request: Request) {
   const { chordId, correct } = await request.json();
   if (typeof chordId !== "string" || typeof correct !== "boolean") {
     return Response.json({ error: "Invalid payload" }, { status: 400 });
+  }
+
+  // chordId used to be validated by a DB foreign key to the Chord table. The
+  // catalog now lives in chord-data.ts, so validate against it directly.
+  if (!getChordById(chordId)) {
+    return Response.json({ error: "Unknown chord" }, { status: 400 });
   }
 
   try {
@@ -31,9 +37,6 @@ export async function POST(request: Request) {
     });
     return Response.json({ success: true });
   } catch (error) {
-    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2003") {
-      return Response.json({ error: "Unknown chord" }, { status: 400 });
-    }
     console.error("Mastery upsert failed:", error);
     return Response.json({ error: "Something went wrong" }, { status: 500 });
   }

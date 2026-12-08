@@ -1,4 +1,4 @@
-import { Chord } from "@/app/generated/prisma/client";
+import type { Chord } from "@/app/lib/chord-data";
 import ChordDiagram from "./ChordDiagram";
 
 export default function ChordCard({ chord }: { chord: Chord }) {
@@ -23,7 +23,7 @@ export default function ChordCard({ chord }: { chord: Chord }) {
           className="tracking-widest font-source-serif"
           style={{ color: "var(--color-muted)" }}
         >
-          {chord.name.slice(chord.family.length).trim().toUpperCase()}
+          {chord.name.split(" ").slice(1).join(" ").toUpperCase()}
         </h2>
       </div>
 

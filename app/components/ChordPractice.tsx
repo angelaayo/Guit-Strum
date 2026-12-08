@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import type { Chord } from "@/app/generated/prisma/client";
+import type { Chord } from "@/app/lib/chord-data";
 import LiveMicStream from "@/app/components/LiveMicStream";
 import { Mic } from "lucide-react";
 import { recordAttempt } from "../lib/record-attempt";

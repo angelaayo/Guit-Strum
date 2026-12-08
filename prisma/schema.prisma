@@ -18,12 +18,6 @@ enum Handedness{
   left
 }
 
-enum ChordDifficulty{
-  beginner
-  intermediate
-  advanced
-}
-
 model User{
   id String @id @default(cuid())
   email String @unique
@@ -35,20 +29,9 @@ model User{
   mastery ChordMastery[]
 }
 
-model Chord{
-  id String @id
-  name String
-  family String
-  difficulty ChordDifficulty
-  frets Int[]
-  fingers Int[]
-  isBarre Boolean @default(false)
-  barreFret Int?
-  barreStart Int?
-  barreEnd Int?
-  mastery ChordMastery[]
-}
-
+// The static chord catalog now lives in app/lib/chord-data.ts, not the DB.
+// ChordMastery keeps per-user progress; chordId is a plain string that maps to
+// a catalog chord id (e.g. "c-major-open"). Validated in code, not by a FK.
 model ChordMastery{
   userId String
   chordId String
@@ -58,7 +41,6 @@ model ChordMastery{
   updatedAt DateTime @updatedAt
 
   user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
-  chord Chord @relation(fields: [chordId], references: [id], onDelete: Cascade)
 
   @@id([userId, chordId])
 }
