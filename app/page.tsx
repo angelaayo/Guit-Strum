@@ -34,6 +34,17 @@ export default async function HomePage() {
   const recommended = getRecommendedChord(chords);
   const stats = getOverallStats(chords);
 
+  // "All chords" ordering: most-played first (by total attempts), then the
+  // chords never/less played fall into alphabetical order underneath.
+  const attemptsOf = (c: (typeof chords)[number]) =>
+    (c.mastery[0]?.correctAttempts ?? 0) + (c.mastery[0]?.incorrectAttempts ?? 0);
+  const orderedChords = [...chords].sort((a, b) => {
+    const aAttempts = attemptsOf(a);
+    const bAttempts = attemptsOf(b);
+    if (bAttempts !== aAttempts) return bAttempts - aAttempts;
+    return a.name.localeCompare(b.name);
+  });
+
   const statTiles = [
     {
       value: `${stats.chordsTried}/${stats.totalChords}`,
@@ -169,32 +180,26 @@ export default async function HomePage() {
               >
                 All chords
               </h2>
-              <div className="flex flex-col gap-2.5">
-                {[...chords]
-                  .sort(
-                    (a, b) =>
-                      (getAccuracy(a.mastery[0]) ?? -1) -
-                      (getAccuracy(b.mastery[0]) ?? -1),
-                  )
-                  .map((chord) => (
-                    <Link
-                      key={chord.id}
-                      href={`/library/${chord.id}`}
-                      className="flex items-center gap-4 rounded-xl border px-4 py-3 transition-all hover:-translate-y-0.5 hover:shadow-sm"
-                      style={{
-                        backgroundColor: "#ffffff",
-                        borderColor: "var(--color-border)",
-                      }}
+              <div className="flex flex-col gap-2.5 max-h-[24rem] overflow-y-auto pr-1">
+                {orderedChords.map((chord) => (
+                  <Link
+                    key={chord.id}
+                    href={`/library/${chord.id}`}
+                    className="flex items-center gap-4 rounded-xl border px-4 py-3 transition-all hover:-translate-y-0.5 hover:shadow-sm"
+                    style={{
+                      backgroundColor: "#ffffff",
+                      borderColor: "var(--color-border)",
+                    }}
+                  >
+                    <span
+                      className="font-source-serif text-base font-semibold w-16 shrink-0"
+                      style={{ color: "var(--color-string)" }}
                     >
-                      <span
-                        className="font-source-serif text-base font-semibold w-16 shrink-0"
-                        style={{ color: "var(--color-string)" }}
-                      >
-                        {prettySymbol(chord.family)}
-                      </span>
-                      <ProgressBar accuracy={getAccuracy(chord.mastery[0])} />
-                    </Link>
-                  ))}
+                      {prettySymbol(chord.family)}
+                    </span>
+                    <ProgressBar accuracy={getAccuracy(chord.mastery[0])} />
+                  </Link>
+                ))}
               </div>
             </div>
           </div>
