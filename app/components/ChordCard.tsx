@@ -8,7 +8,7 @@ export default function ChordCard({ chord }: { chord: Chord }) {
                  w-110 h-130 rounded-2xl border
                  px-6 py-8 shadow-md"
       style={{
-        backgroundColor: "var(--color-card-bg)",
+        backgroundColor: "#ffffff",
         borderColor: "var(--color-border)",
       }}
     >
