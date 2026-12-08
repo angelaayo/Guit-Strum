@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { getRandomChord, getModeById, gameModes } from "./chords";
+import { getRandomChord, getGroupById, chordGroups, getGroupsForTier, tiers } from "./chords";
+import { chords } from "./chord-data";
 import type { Chord } from "./chord-data";
 
 const pool = [
@@ -30,19 +31,35 @@ describe("getRandomChord", () => {
   });
 });
 
-describe("getModeById", () => {
-  it("finds an existing mode", () => {
-    expect(getModeById("beginner")?.label).toBe("Beginner");
+describe("getGroupById", () => {
+  it("finds an existing group", () => {
+    expect(getGroupById("beg-open-majors")?.label).toBe("Open Majors");
   });
 
   it("returns undefined for an unknown id", () => {
-    expect(getModeById("not-a-real-mode")).toBeUndefined();
+    expect(getGroupById("not-a-real-group")).toBeUndefined();
   });
 });
 
-describe("gameModes", () => {
-  it("has exactly one mode with no difficulty filter (the 'all' mode)", () => {
-    const unfiltered = gameModes.filter((m) => !m.difficulties);
-    expect(unfiltered).toHaveLength(1);
+describe("chord groups", () => {
+  it("every chord belongs to a defined group", () => {
+    const groupIds = new Set(chordGroups.map((g) => g.id));
+    for (const c of chords) {
+      expect(groupIds.has(c.group)).toBe(true);
+    }
+  });
+
+  it("every group's tier is a real tier", () => {
+    const tierIds = new Set(tiers.map((t) => t.id));
+    for (const g of chordGroups) {
+      expect(tierIds.has(g.tier)).toBe(true);
+    }
+  });
+
+  it("every group has at least one chord", () => {
+    for (const g of chordGroups) {
+      expect(getGroupsForTier(g.tier)).toContain(g);
+      expect(chords.some((c) => c.group === g.id)).toBe(true);
+    }
   });
 });

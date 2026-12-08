@@ -6,10 +6,3 @@ export interface GameAttempt {
   timestamp: number;
 }
 
-export interface GameMode {
-  id: string;
-  label: string;
-  tagline: string;
-  description: string;
-  difficulties?: ChordDifficulty[];
-}
