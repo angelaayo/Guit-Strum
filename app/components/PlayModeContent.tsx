@@ -31,8 +31,10 @@ function buildQueue(pool: Chord[], currentId: string): Chord[] {
 
 export default function PlayModeContent({
   modeChords,
+  modeLabel,
 }: {
   modeChords: Chord[];
+  modeLabel?: string;
 }) {
   const [game, setGame] = useState(() => {
     const current = getRandomChord(modeChords);
@@ -103,20 +105,52 @@ export default function PlayModeContent({
   }
 
   return (
-    <div className="min-h-screen w-full flex flex-col">
+    <div
+      className="min-h-screen w-full flex flex-col"
+      style={{ backgroundColor: "var(--color-bg)" }}
+    >
       <GameHeader currentScore={score} streak={streak} />
-      <main className="flex-1 mt-16">
-        <div className="flex">
-          <div className="flex-1" />
+
+      {modeLabel && (
+        <div className="w-full flex justify-center pt-5">
+          <p
+            className="font-inter text-xs uppercase tracking-[0.2em]"
+            style={{ color: "var(--color-muted)" }}
+          >
+            Practicing · {modeLabel}
+          </p>
+        </div>
+      )}
+
+      <main className="flex-1 mt-10 px-6">
+        <div className="mx-auto max-w-6xl flex flex-col lg:flex-row items-start gap-8">
+          <div className="hidden lg:block flex-1" />
 
           <div className="flex-1 flex flex-col items-center gap-4">
             {!sessionStarted ? (
-              <div className="border fixed inset-0 flex items-center justify-center">
+              <div
+                className="fixed inset-0 flex flex-col items-center justify-center gap-3"
+                style={{ backgroundColor: "var(--color-bg)" }}
+              >
+                {modeLabel && (
+                  <p
+                    className="font-inter text-xs uppercase tracking-[0.2em]"
+                    style={{ color: "var(--color-muted)" }}
+                  >
+                    {modeLabel}
+                  </p>
+                )}
                 <p
-                  className="font-source-serif text-9xl font-semibold"
+                  className="font-source-serif text-9xl font-semibold leading-none"
                   style={{ color: "var(--color-primary)" }}
                 >
                   {countdownValue}
+                </p>
+                <p
+                  className="font-inter text-sm"
+                  style={{ color: "var(--color-muted)" }}
+                >
+                  Get ready…
                 </p>
               </div>
             ) : (

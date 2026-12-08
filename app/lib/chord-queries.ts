@@ -1,5 +1,4 @@
 import { prisma } from "@/app/lib/prisma";
-import { GameMode } from "./types";
 import { chords, getChordById as getCatalogChordById, type Chord } from "./chord-data";
 
 const byName = (a: Chord, b: Chord) => a.name.localeCompare(b.name);
@@ -13,11 +12,8 @@ export async function getAllChords(): Promise<Chord[]> {
   return [...chords].sort(byName);
 }
 
-export async function getChordsForMode(mode: GameMode): Promise<Chord[]> {
-  if (!mode.difficulties) return [...chords].sort(byName);
-  return chords
-    .filter((c) => mode.difficulties!.includes(c.difficulty))
-    .sort(byName);
+export async function getChordsForGroup(groupId: string): Promise<Chord[]> {
+  return chords.filter((c) => c.group === groupId).sort(byName);
 }
 
 export async function getChordById(id: string): Promise<Chord | null> {
