@@ -1,5 +1,5 @@
 import { GameMode } from "./types";
-import type { Chord } from "@/app/generated/prisma/client";
+import type { Chord } from "./chord-data";
 
 export function getRandomChord(pool: Chord[], exclude?: string): Chord {
   const options = exclude ? pool.filter((c) => c.id !== exclude) : pool;

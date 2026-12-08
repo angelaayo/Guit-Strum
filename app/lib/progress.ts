@@ -1,4 +1,5 @@
-import type { Chord, ChordMastery } from "@/app/generated/prisma/client";
+import type { Chord } from "./chord-data";
+import type { ChordMastery } from "@/app/generated/prisma/client";
 type ChordWithMastery = Chord & { mastery: ChordMastery[] };
 
 export function getAccuracy(mastery: ChordMastery | undefined): number | null {

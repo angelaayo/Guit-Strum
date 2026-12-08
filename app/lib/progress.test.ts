@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { getAccuracy, getRecommendedChord, getOverallStats } from "./progress";
-import type { Chord, ChordMastery } from "@/app/generated/prisma/client";
+import type { Chord } from "./chord-data";
+import type { ChordMastery } from "@/app/generated/prisma/client";
 
 type ChordWithMastery = Chord & { mastery: ChordMastery[] };
 

@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { getRandomChord, getModeById, gameModes } from "./chords";
-import type { Chord } from "@/app/generated/prisma/client";
+import type { Chord } from "./chord-data";
 
 const pool = [
   { id: "a", family: "G" },

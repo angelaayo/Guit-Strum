@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { Search } from "lucide-react";
-import type { Chord } from "@/app/generated/prisma/client";
+import type { Chord } from "@/app/lib/chord-data";
 import ChordDiagram from "@/app/components/ChordDiagram";
 
 const FILTERS = [

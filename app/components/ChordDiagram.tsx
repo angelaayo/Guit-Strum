@@ -1,5 +1,5 @@
 "use client";
-import type { Chord } from "@/app/generated/prisma/client";
+import type { Chord } from "@/app/lib/chord-data";
 import { useSettings } from "@/app/lib/providers";
 
 export default function ChordDiagram({
@@ -11,6 +11,8 @@ export default function ChordDiagram({
 }) {
   const { handedness } = useSettings();
   const { frets, isBarre, barreFret, barreStart, barreEnd } = chord;
+  // Lowest fret drawn in the 4-fret window. 1 = the nut (open position).
+  const baseFret = chord.baseFret ?? 1;
   const stringSpacing = 26;
   const fretSpacing = 30;
   const startX = 16;
@@ -46,13 +48,15 @@ export default function ChordDiagram({
             : undefined
         }
       >
-        <rect
-          x={startX}
-          y={startY}
-          width={5 * stringSpacing}
-          height="4"
-          fill="var(--color-string)"
-        />
+        {baseFret === 1 && (
+          <rect
+            x={startX}
+            y={startY}
+            width={5 * stringSpacing}
+            height="4"
+            fill="var(--color-string)"
+          />
+        )}
         {[0, 1, 2, 3, 4, 5].map((i) => (
           <line
             key={i}
@@ -78,7 +82,7 @@ export default function ChordDiagram({
         {resolvedBarreStart !== null && resolvedBarreEnd !== null && (
           <rect
             x={startX + resolvedBarreStart * stringSpacing - 9}
-            y={startY + (barreFret! - 0.5) * fretSpacing - 8}
+            y={startY + (barreFret! - baseFret + 0.5) * fretSpacing - 8}
             width={(resolvedBarreEnd - resolvedBarreStart) * stringSpacing + 18}
             height="16"
             rx="8"
@@ -91,7 +95,7 @@ export default function ChordDiagram({
             <circle
               key={stringIdx}
               cx={startX + stringIdx * stringSpacing}
-              cy={startY + (fret - 0.5) * fretSpacing}
+              cy={startY + (fret - baseFret + 0.5) * fretSpacing}
               r="8"
               fill="var(--color-dot)"
             />
@@ -124,6 +128,17 @@ export default function ChordDiagram({
           return null;
         })}
       </g>
+      {baseFret > 1 && (
+        <text
+          x={handedness === "left" ? contentWidth : 0}
+          y={startY + 0.5 * fretSpacing + 3}
+          fontSize="9"
+          textAnchor={handedness === "left" ? "end" : "start"}
+          fill="var(--color-muted)"
+        >
+          {baseFret}fr
+        </text>
+      )}
       {(handedness === "left"
         ? [...["E", "A", "D", "G", "B", "e"]].reverse()
         : ["E", "A", "D", "G", "B", "e"]
