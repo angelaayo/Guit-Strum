@@ -21,7 +21,7 @@ export interface StringResult {
 }
 
 export interface ChordMatch {
-  score: number; // 0..1 cosine similarity of detected notes to the target chord
+  score: number; // 0..1 correlation of detected pitch classes to the target chord
   strings: StringResult[];
 }
 
@@ -50,18 +50,36 @@ function pitchClassProfile(notes: number[]): number[] {
   return pc;
 }
 
-/** Cosine similarity of two equal-length vectors; 0 if either is all-zero. */
-function cosine(a: number[], b: number[]): number {
-  let dot = 0;
-  let na = 0;
-  let nb = 0;
-  for (let i = 0; i < a.length; i++) {
-    dot += a[i] * b[i];
-    na += a[i] * a[i];
-    nb += b[i] * b[i];
+/**
+ * Mean-centered correlation (Pearson) of two equal-length vectors; 0 if either
+ * has no variance. We center before comparing so a flat, broadband profile —
+ * talking, hum, room noise, which spreads energy evenly across all 12 pitch
+ * classes — correlates to ~0 instead of the ~0.5 floor a raw cosine gives it
+ * against a 3-hot chord target. Only energy actually *peaked* on the chord's
+ * tones (and absent from the others) scores high.
+ */
+function correlation(a: number[], b: number[]): number {
+  const n = a.length;
+  let ma = 0;
+  let mb = 0;
+  for (let i = 0; i < n; i++) {
+    ma += a[i];
+    mb += b[i];
   }
-  if (na === 0 || nb === 0) return 0;
-  return dot / (Math.sqrt(na) * Math.sqrt(nb));
+  ma /= n;
+  mb /= n;
+  let num = 0;
+  let da = 0;
+  let db = 0;
+  for (let i = 0; i < n; i++) {
+    const xa = a[i] - ma;
+    const xb = b[i] - mb;
+    num += xa * xb;
+    da += xa * xa;
+    db += xb * xb;
+  }
+  if (da === 0 || db === 0) return 0;
+  return num / Math.sqrt(da * db);
 }
 
 /**
@@ -72,12 +90,14 @@ function cosine(a: number[], b: number[]): number {
 export function matchChord(notes: number[], frets: number[]): ChordMatch {
   const expectedNotes = fretsToNotes(frets);
 
-  // Chord decision: cosine over pitch classes, which is robust to the octave
-  // errors Basic Pitch makes on the higher strings.
+  // Chord decision: mean-centered correlation over pitch classes. Octave-robust
+  // (folded to 12 bins) and, unlike a raw cosine, immune to the broadband-noise
+  // floor that let any sound clear the threshold. Clamp to 0..1: a negative
+  // correlation (a profile pointing away from this chord) is just "no match".
   const detectedPC = pitchClassProfile(notes);
   const targetPC = new Array(12).fill(0);
   for (const midi of expectedNotes) targetPC[midi % 12] = 1;
-  const score = cosine(detectedPC, targetPC);
+  const score = Math.max(0, correlation(detectedPC, targetPC));
 
   // Per-string feedback uses exact-octave activation. This is the flaky part
   // (octave confusion), so it is reported but does not gate correctness.
