@@ -21,7 +21,7 @@ export interface StringResult {
 }
 
 export interface ChordMatch {
-  score: number; // 0..1 correlation of detected pitch classes to the target chord
+  score: number; // 0..1 fraction of detected pitch-class energy landing on the chord's tones
   strings: StringResult[];
 }
 
@@ -51,35 +51,26 @@ function pitchClassProfile(notes: number[]): number[] {
 }
 
 /**
- * Mean-centered correlation (Pearson) of two equal-length vectors; 0 if either
- * has no variance. We center before comparing so a flat, broadband profile —
- * talking, hum, room noise, which spreads energy evenly across all 12 pitch
- * classes — correlates to ~0 instead of the ~0.5 floor a raw cosine gives it
- * against a 3-hot chord target. Only energy actually *peaked* on the chord's
- * tones (and absent from the others) scores high.
+ * Chroma coverage: the fraction of the detected pitch-class energy that lands on
+ * the chord's tones. `target` is a 12-bin mask (1 = chord tone, 0 = not).
+ *
+ * This is deliberately tolerant, the way a real chord trainer (e.g. GuitarTuna)
+ * is: extra energy spilling onto non-chord classes — overtones, ringing strings,
+ * neighbouring notes — only dilutes the fraction rather than tanking it, and one
+ * weak or missing tone still leaves most of the energy on-chord. What it is NOT
+ * tolerant of is flat, broadband sound (talking, hum, room noise): that spreads
+ * energy evenly across all 12 classes, so an N-tone chord captures only ~N/12 of
+ * it (≈0.25 for a triad) — comfortably below the pass threshold.
  */
-function correlation(a: number[], b: number[]): number {
-  const n = a.length;
-  let ma = 0;
-  let mb = 0;
-  for (let i = 0; i < n; i++) {
-    ma += a[i];
-    mb += b[i];
+function coverage(detected: number[], target: number[]): number {
+  let total = 0;
+  let onChord = 0;
+  for (let pc = 0; pc < 12; pc++) {
+    total += detected[pc];
+    if (target[pc]) onChord += detected[pc];
   }
-  ma /= n;
-  mb /= n;
-  let num = 0;
-  let da = 0;
-  let db = 0;
-  for (let i = 0; i < n; i++) {
-    const xa = a[i] - ma;
-    const xb = b[i] - mb;
-    num += xa * xb;
-    da += xa * xa;
-    db += xb * xb;
-  }
-  if (da === 0 || db === 0) return 0;
-  return num / Math.sqrt(da * db);
+  if (total <= 0) return 0;
+  return onChord / total;
 }
 
 /**
@@ -90,14 +81,14 @@ function correlation(a: number[], b: number[]): number {
 export function matchChord(notes: number[], frets: number[]): ChordMatch {
   const expectedNotes = fretsToNotes(frets);
 
-  // Chord decision: mean-centered correlation over pitch classes. Octave-robust
-  // (folded to 12 bins) and, unlike a raw cosine, immune to the broadband-noise
-  // floor that let any sound clear the threshold. Clamp to 0..1: a negative
-  // correlation (a profile pointing away from this chord) is just "no match".
+  // Chord decision: chroma coverage over pitch classes. Octave-robust (folded to
+  // 12 bins), tolerant of harmonic spill and uneven string energy the way a real
+  // chord trainer is, yet still immune to the broadband-noise floor that let any
+  // sound clear the threshold (flat noise captures only ~N/12 of its energy).
   const detectedPC = pitchClassProfile(notes);
   const targetPC = new Array(12).fill(0);
   for (const midi of expectedNotes) targetPC[midi % 12] = 1;
-  const score = Math.max(0, correlation(detectedPC, targetPC));
+  const score = coverage(detectedPC, targetPC);
 
   // Per-string feedback uses exact-octave activation. This is the flaky part
   // (octave confusion), so it is reported but does not gate correctness.
