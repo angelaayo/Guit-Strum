@@ -3,11 +3,11 @@ import { useEffect, useState } from "react";
 import type { Chord } from "@/app/lib/chord-data";
 import { getRandomChord } from "@/app/lib/chords";
 import ChordCard from "@/app/components/ChordCard";
-import LiveMicStream from "@/app/components/LiveMicStream";
+import LiveChroma from "@/app/components/LiveChroma";
 import GameHeader from "@/app/components/GameHeader";
 import { recordAttempt } from "../lib/record-attempt";
 import { CORRECT_CONFIDENCE_THRESHOLD } from "../lib/recognition-config";
-import { matchChord } from "../lib/chord-match";
+import { scoreChroma } from "../lib/chord-match";
 import { useGameSession } from "../lib/providers";
 
 const QUEUE_SIZE = 3;
@@ -88,8 +88,8 @@ export default function PlayModeContent({
     });
   }
 
-  function handlePrediction(notes: number[]) {
-    const { score } = matchChord(notes, game.current.frets);
+  function handlePrediction(chroma: number[]) {
+    const score = scoreChroma(chroma, game.current.frets);
     setLastConfidence(score);
 
     if (score >= CORRECT_CONFIDENCE_THRESHOLD) {
@@ -159,9 +159,9 @@ export default function PlayModeContent({
                   key={`card-${game.current.id}`}
                   chord={game.current}
                 />
-                <LiveMicStream
+                <LiveChroma
                   key={`mic-${game.current.id}`}
-                  onPrediction={handlePrediction}
+                  onChroma={handlePrediction}
                 />
                 {lastConfidence !== null && (
                   <p
