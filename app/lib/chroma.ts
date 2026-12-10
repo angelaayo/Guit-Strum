@@ -52,6 +52,33 @@ export function noteStrength(
 }
 
 /**
+ * Mean linear magnitude across the guitar band — the spectrum's "background"
+ * level. A plucked string sits far above it (a sharp tonal peak); broadband
+ * sound like a clap, a thump or typing is roughly flat, so its peaks barely
+ * exceed the average. Comparing a note's peak to this average is what lets the
+ * per-string hint tell a real strum from noise.
+ */
+export function bandAverageMagnitude(
+  dbData: Float32Array,
+  sampleRate: number,
+  fftSize: number,
+): number {
+  const binHz = sampleRate / fftSize;
+  if (!(binHz > 0)) return 0;
+
+  const minBin = Math.max(1, Math.floor(MIN_FREQ / binHz));
+  const maxBin = Math.min(dbData.length - 1, Math.ceil(MAX_FREQ / binHz));
+  let sum = 0;
+  let count = 0;
+  for (let i = minBin; i <= maxBin; i++) {
+    const db = dbData[i];
+    sum += Number.isFinite(db) ? Math.pow(10, db / 20) : 0;
+    count++;
+  }
+  return count > 0 ? sum / count : 0;
+}
+
+/**
  * Fold an FFT magnitude spectrum into a 12-bin chroma vector.
  *
  * `dbData` is what `AnalyserNode.getFloatFrequencyData` writes: per-bin

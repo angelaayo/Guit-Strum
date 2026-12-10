@@ -3,6 +3,7 @@ import {
   pitchClassForFrequency,
   frequencyDataToChroma,
   noteStrength,
+  bandAverageMagnitude,
 } from "./chroma";
 
 describe("pitchClassForFrequency", () => {
@@ -78,6 +79,34 @@ describe("frequencyDataToChroma", () => {
     it("is zero when the string's note is absent", () => {
       const chroma = spectrumWith({});
       expect(noteStrength(chroma, SR, FFT, 55)).toBe(0); // G3
+    });
+  });
+
+  describe("bandAverageMagnitude (clap vs. tonal note)", () => {
+    // A flat (broadband, clap-like) spectrum across the band at a fixed level.
+    function flatSpectrum(db: number): Float32Array {
+      const data = new Float32Array(FFT / 2).fill(-Infinity);
+      const minBin = Math.floor(70 / binHz);
+      const maxBin = Math.ceil(2000 / binHz);
+      for (let i = minBin; i <= maxBin; i++) data[i] = db;
+      return data;
+    }
+
+    it("flat broadband sound barely peaks above its own average", () => {
+      const flat = flatSpectrum(-20);
+      const avg = bandAverageMagnitude(flat, SR, FFT);
+      const peak = noteStrength(flat, SR, FFT, 40); // E2
+      // A clap: the 'peak' at any note is about the background — ratio ~1.
+      expect(peak / avg).toBeLessThan(2);
+    });
+
+    it("a single plucked note towers over the background average", () => {
+      const e2 = Math.round(82.41 / binHz);
+      const spectrum = flatSpectrum(-60); // quiet broadband floor
+      spectrum[e2] = 0; // one strong tonal peak
+      const avg = bandAverageMagnitude(spectrum, SR, FFT);
+      const peak = noteStrength(spectrum, SR, FFT, 40);
+      expect(peak / avg).toBeGreaterThan(4); // clears the peak-ratio gate
     });
   });
 });

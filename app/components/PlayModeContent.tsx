@@ -99,7 +99,7 @@ export default function PlayModeContent({
     nextChord();
   }
 
-  const { strings, handleFrame } = useChordDetector(
+  const { strings, handleFrame, handleSilence } = useChordDetector(
     game.current.frets,
     handleMatch,
   );
@@ -163,6 +163,7 @@ export default function PlayModeContent({
                 <LiveChroma
                   key={`mic-${game.current.id}`}
                   onFrame={handleFrame}
+                  onSilence={handleSilence}
                 />
 
                 <button

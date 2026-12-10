@@ -22,10 +22,15 @@ export const MATCH_SUSTAIN_FRAMES = 2;
 // current strum "episode", re-arming detection so the next strum can score.
 export const REARM_GAP_MS = 250;
 
-// Per-string hint only (never gates correctness): a string counts as "ringing"
-// when its note-frequency energy is at least this fraction of the loudest
-// string in the strum. Below it, we flag the string as not picked up. Raise if
-// strings you are playing get flagged as missing; lower if dead strings show as
-// detected.
+// Per-string hint only (never gates correctness). A string counts as "ringing"
+// when BOTH hold:
+//  - its note energy is a real tonal peak — at least STRING_PEAK_RATIO times the
+//    spectrum's background level. This rejects broadband sound (a clap, a thump,
+//    typing), which is flat and never peaks here.
+//  - it is at least STRING_HELD_FRACTION of the loudest string in the strum, so
+//    faint bleed from other strings doesn't light it up.
+// Raise STRING_PEAK_RATIO if noise still lights strings; lower it (or
+// STRING_HELD_FRACTION) if strings you are playing read as missing.
+export const STRING_PEAK_RATIO = 4;
 export const STRING_HELD_FRACTION = 0.3;
 export const INCORRECT_CONFIDENCE_THRESHOLD = 0.60; // matches Python's floor — anything reported at all is at least this confident

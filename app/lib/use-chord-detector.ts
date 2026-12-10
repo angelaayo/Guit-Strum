@@ -2,12 +2,17 @@
 
 import { useEffect, useRef, useState } from "react";
 import { scoreChroma, STANDARD_TUNING } from "./chord-match";
-import { frequencyDataToChroma, noteStrength } from "./chroma";
+import {
+  bandAverageMagnitude,
+  frequencyDataToChroma,
+  noteStrength,
+} from "./chroma";
 import {
   CORRECT_CONFIDENCE_THRESHOLD,
   MIN_TONE_SHARE,
   MATCH_SUSTAIN_FRAMES,
   REARM_GAP_MS,
+  STRING_PEAK_RATIO,
   STRING_HELD_FRACTION,
 } from "./recognition-config";
 
@@ -42,6 +47,7 @@ export function useChordDetector(
     sampleRate: number,
     fftSize: number,
   ) => void;
+  handleSilence: () => void;
 } {
   const [confidence, setConfidence] = useState<number | null>(null);
   const [strings, setStrings] = useState<StringFeedback[]>(() =>
@@ -51,6 +57,7 @@ export function useChordDetector(
   const hitsRef = useRef(0);
   const matchedRef = useRef(false);
   const lastFrameRef = useRef(0);
+  const clearedRef = useRef(true);
 
   const onMatchRef = useRef(onMatch);
   useEffect(() => {
@@ -86,7 +93,11 @@ export function useChordDetector(
     const score = scoreChroma(chroma, frets, MIN_TONE_SHARE);
     setConfidence(score);
 
-    // Per-string hint (octave-aware energy at each string's note).
+    // Per-string hint (octave-aware energy at each string's note). A string
+    // lights up only when its note is a real tonal peak (well above the
+    // broadband background, so claps/thumps don't register) AND is loud
+    // relative to the strongest string in the strum.
+    const background = bandAverageMagnitude(dbData, sampleRate, fftSize);
     const strengths = frets.map((fret, i) =>
       fret < 0 ? 0 : noteStrength(dbData, sampleRate, fftSize, STANDARD_TUNING[i] + fret),
     );
@@ -94,12 +105,12 @@ export function useChordDetector(
     setStrings(
       frets.map((fret, i) => {
         if (fret < 0) return "muted";
-        if (loudest <= 0) return "missing";
-        return strengths[i] >= STRING_HELD_FRACTION * loudest
-          ? "detected"
-          : "missing";
+        const isPeak = background > 0 && strengths[i] >= STRING_PEAK_RATIO * background;
+        const isStrong = loudest > 0 && strengths[i] >= STRING_HELD_FRACTION * loudest;
+        return isPeak && isStrong ? "detected" : "missing";
       }),
     );
+    clearedRef.current = false;
 
     if (score >= CORRECT_CONFIDENCE_THRESHOLD) {
       hitsRef.current += 1;
@@ -113,5 +124,16 @@ export function useChordDetector(
     }
   }
 
-  return { confidence, strings, handleFrame };
+  // Mic went quiet: drop the hint so it doesn't linger between strums. Deduped
+  // so we only reset once per silent stretch instead of every silent frame.
+  function handleSilence() {
+    hitsRef.current = 0;
+    matchedRef.current = false;
+    if (clearedRef.current) return;
+    clearedRef.current = true;
+    setConfidence(null);
+    setStrings(initialStates(frets));
+  }
+
+  return { confidence, strings, handleFrame, handleSilence };
 }
