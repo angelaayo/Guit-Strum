@@ -28,7 +28,10 @@ export default function ChordPractice({ chord }: { chord: Chord }) {
     recordAttempt(chord.id, true);
   }
 
-  const { strings, handleFrame } = useChordDetector(chord.frets, handleMatch);
+  const { strings, handleFrame, handleSilence } = useChordDetector(
+    chord.frets,
+    handleMatch,
+  );
 
   if (!practicing) {
     return (
@@ -57,7 +60,11 @@ export default function ChordPractice({ chord }: { chord: Chord }) {
         className="w-56 h-64"
         stringFeedback={strings}
       />
-      <LiveChroma key={chord.id} onFrame={handleFrame} />
+      <LiveChroma
+        key={chord.id}
+        onFrame={handleFrame}
+        onSilence={handleSilence}
+      />
 
       {feedback !== "correct" && (
         <p

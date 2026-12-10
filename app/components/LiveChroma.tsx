@@ -19,8 +19,10 @@ const EMIT_INTERVAL_MS = 120;
  */
 export default function LiveChroma({
   onFrame,
+  onSilence,
 }: {
   onFrame: (dbData: Float32Array, sampleRate: number, fftSize: number) => void;
+  onSilence?: () => void;
 }) {
   const [status, setStatus] = useState<"connecting" | "listening" | "error">(
     "connecting",
@@ -34,6 +36,11 @@ export default function LiveChroma({
   useEffect(() => {
     onFrameRef.current = onFrame;
   }, [onFrame]);
+
+  const onSilenceRef = useRef(onSilence);
+  useEffect(() => {
+    onSilenceRef.current = onSilence;
+  }, [onSilence]);
 
   useEffect(() => {
     let cancelled = false;
@@ -81,7 +88,10 @@ export default function LiveChroma({
           let sumSq = 0;
           for (let i = 0; i < timeData.length; i++) sumSq += timeData[i] * timeData[i];
           const rms = Math.sqrt(sumSq / timeData.length);
-          if (rms < RMS_GATE) return;
+          if (rms < RMS_GATE) {
+            onSilenceRef.current?.();
+            return;
+          }
 
           analyser.getFloatFrequencyData(freqData);
           onFrameRef.current(freqData, sampleRate, FFT_SIZE);
