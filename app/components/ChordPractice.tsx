@@ -5,8 +5,7 @@ import type { Chord } from "@/app/lib/chord-data";
 import LiveChroma from "@/app/components/LiveChroma";
 import { Mic } from "lucide-react";
 import { recordAttempt } from "../lib/record-attempt";
-import { CORRECT_CONFIDENCE_THRESHOLD } from "../lib/recognition-config";
-import { scoreChroma } from "../lib/chord-match";
+import { useChordDetector } from "../lib/use-chord-detector";
 import { useGameSession } from "@/app/lib/providers";
 
 export default function ChordPractice({ chord }: { chord: Chord }) {
@@ -16,27 +15,22 @@ export default function ChordPractice({ chord }: { chord: Chord }) {
   );
   const [streak, setStreak] = useState(0);
   const { setInSession } = useGameSession();
-  const [lastConfidence, setLastConfidence] = useState<number | null>(null);
 
   useEffect(() => {
     setInSession(practicing);
     return () => setInSession(false);
   }, [practicing, setInSession]);
 
-  function handlePrediction(chroma: number[]) {
-    const score = scoreChroma(chroma, chord.frets);
-    setLastConfidence(score);
-
-    if (score >= CORRECT_CONFIDENCE_THRESHOLD) {
-      setFeedback("correct");
-      setStreak((s) => s + 1);
-      recordAttempt(chord.id, true);
-    } else {
-      setStreak(0);
-      recordAttempt(chord.id, false);
-      setFeedback("incorrect");
-    }
+  function handleMatch() {
+    setFeedback("correct");
+    setStreak((s) => s + 1);
+    recordAttempt(chord.id, true);
   }
+
+  const { confidence: lastConfidence, handleFrame } = useChordDetector(
+    chord.frets,
+    handleMatch,
+  );
 
   if (!practicing) {
     return (
@@ -59,7 +53,7 @@ export default function ChordPractice({ chord }: { chord: Chord }) {
 
   return (
     <div className="flex flex-col items-center gap-3">
-      <LiveChroma key={chord.id} onChroma={handlePrediction} />
+      <LiveChroma key={chord.id} onChroma={handleFrame} />
 
       {feedback !== "correct" && lastConfidence !== null && (
         <p
@@ -76,14 +70,6 @@ export default function ChordPractice({ chord }: { chord: Chord }) {
           style={{ color: "var(--color-primary)" }}
         >
           ✓ Nailed it! {streak > 1 && `(${streak} in a row)`}
-        </p>
-      )}
-      {feedback === "incorrect" && (
-        <p
-          className="font-inter text-sm"
-          style={{ color: "var(--color-muted)" }}
-        >
-          Not quite — give it another strum.
         </p>
       )}
 

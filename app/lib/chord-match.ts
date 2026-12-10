@@ -82,11 +82,43 @@ function targetMask(frets: number[]): number[] {
 
 /**
  * Score a 12-bin chroma vector (e.g. from the on-device FFT path in chroma.ts)
- * against a chord's fret shape, using the same coverage metric as matchChord.
- * The chroma is already pitch-class folded, so there is no per-string feedback.
+ * against a chord's fret shape. The chroma is already pitch-class folded, so
+ * there is no per-string feedback.
+ *
+ * score = coverage × completeness:
+ *  - coverage    — fraction of the detected energy sitting on the chord's tones.
+ *                  Rejects broadband noise and wrong notes.
+ *  - completeness — fraction of the chord's distinct tones that are actually
+ *                  present (each carrying at least `minToneShare` of the on-tone
+ *                  energy). Rejects partial chords — a dyad standing in for a
+ *                  triad, or a missed string that drops a note entirely.
  */
-export function scoreChroma(chroma: number[], frets: number[]): number {
-  return coverage(chroma, targetMask(frets));
+export function scoreChroma(
+  chroma: number[],
+  frets: number[],
+  minToneShare = 0,
+): number {
+  const mask = targetMask(frets);
+
+  let total = 0;
+  let onChord = 0;
+  for (let pc = 0; pc < 12; pc++) {
+    total += chroma[pc];
+    if (mask[pc]) onChord += chroma[pc];
+  }
+  if (total <= 0 || onChord <= 0) return 0;
+  const cover = onChord / total;
+
+  let tones = 0;
+  let present = 0;
+  for (let pc = 0; pc < 12; pc++) {
+    if (!mask[pc]) continue;
+    tones++;
+    if (chroma[pc] / onChord >= minToneShare) present++;
+  }
+  const completeness = tones > 0 ? present / tones : 0;
+
+  return cover * completeness;
 }
 
 /**
