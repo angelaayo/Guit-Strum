@@ -3,6 +3,7 @@
 import { useState, useEffect } from "react";
 import type { Chord } from "@/app/lib/chord-data";
 import LiveChroma from "@/app/components/LiveChroma";
+import ChordDiagram from "@/app/components/ChordDiagram";
 import { Mic } from "lucide-react";
 import { recordAttempt } from "../lib/record-attempt";
 import { useChordDetector } from "../lib/use-chord-detector";
@@ -27,10 +28,7 @@ export default function ChordPractice({ chord }: { chord: Chord }) {
     recordAttempt(chord.id, true);
   }
 
-  const { confidence: lastConfidence, handleFrame } = useChordDetector(
-    chord.frets,
-    handleMatch,
-  );
+  const { strings, handleFrame } = useChordDetector(chord.frets, handleMatch);
 
   if (!practicing) {
     return (
@@ -53,14 +51,20 @@ export default function ChordPractice({ chord }: { chord: Chord }) {
 
   return (
     <div className="flex flex-col items-center gap-3">
-      <LiveChroma key={chord.id} onChroma={handleFrame} />
+      <ChordDiagram
+        key={chord.id}
+        chord={chord}
+        className="w-56 h-64"
+        stringFeedback={strings}
+      />
+      <LiveChroma key={chord.id} onFrame={handleFrame} />
 
-      {feedback !== "correct" && lastConfidence !== null && (
+      {feedback !== "correct" && (
         <p
           className="font-inter text-xs"
           style={{ color: "var(--color-muted)" }}
         >
-          {Math.round(lastConfidence * 100)}% close — keep going
+          Red = not picked up · green = ringing clear
         </p>
       )}
 

@@ -21,4 +21,11 @@ export const MATCH_SUSTAIN_FRAMES = 2;
 // A gap longer than this between mic frames (i.e. a beat of silence) ends the
 // current strum "episode", re-arming detection so the next strum can score.
 export const REARM_GAP_MS = 250;
+
+// Per-string hint only (never gates correctness): a string counts as "ringing"
+// when its note-frequency energy is at least this fraction of the loudest
+// string in the strum. Below it, we flag the string as not picked up. Raise if
+// strings you are playing get flagged as missing; lower if dead strings show as
+// detected.
+export const STRING_HELD_FRACTION = 0.3;
 export const INCORRECT_CONFIDENCE_THRESHOLD = 0.60; // matches Python's floor — anything reported at all is at least this confident

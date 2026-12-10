@@ -18,6 +18,40 @@ export function pitchClassForFrequency(freq: number): number {
 }
 
 /**
+ * Peak linear magnitude near a specific note's fundamental frequency, read
+ * straight from the FFT spectrum. Used for the per-string "is this note
+ * ringing?" hint — unlike the chroma vector this keeps the octave, so it can
+ * tell a played string from a silent one (within the limits of one mic:
+ * harmonics of other strings can bleed into the band, so treat it as a hint).
+ * `midi` is the string's expected note. Scans a one-semitone-wide band centred
+ * on the fundamental to tolerate slight detuning and bin spacing.
+ */
+export function noteStrength(
+  dbData: Float32Array,
+  sampleRate: number,
+  fftSize: number,
+  midi: number,
+): number {
+  const binHz = sampleRate / fftSize;
+  if (!(binHz > 0)) return 0;
+
+  const f0 = 440 * Math.pow(2, (midi - 69) / 12);
+  const lo = f0 * Math.pow(2, -1 / 24); // half a semitone below
+  const hi = f0 * Math.pow(2, 1 / 24); // half a semitone above
+  const loBin = Math.max(1, Math.floor(lo / binHz));
+  const hiBin = Math.min(dbData.length - 1, Math.ceil(hi / binHz));
+
+  let peak = 0;
+  for (let i = loBin; i <= hiBin; i++) {
+    const db = dbData[i];
+    if (!Number.isFinite(db)) continue;
+    const mag = Math.pow(10, db / 20);
+    if (mag > peak) peak = mag;
+  }
+  return peak;
+}
+
+/**
  * Fold an FFT magnitude spectrum into a 12-bin chroma vector.
  *
  * `dbData` is what `AnalyserNode.getFloatFrequencyData` writes: per-bin

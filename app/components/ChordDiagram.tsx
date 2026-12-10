@@ -1,15 +1,27 @@
 "use client";
 import type { Chord } from "@/app/lib/chord-data";
+import type { StringFeedback } from "@/app/lib/use-chord-detector";
 import { useSettings } from "@/app/lib/providers";
+
+// Live per-string hint colours. "idle"/"muted" fall back to the normal palette.
+const FEEDBACK_COLOR: Partial<Record<StringFeedback, string>> = {
+  detected: "#16a34a", // green-600
+  missing: "#dc2626", // red-600
+};
 
 export default function ChordDiagram({
   chord,
   className = "w-70 h-80",
+  stringFeedback,
 }: {
   chord: Chord;
   className?: string;
+  stringFeedback?: StringFeedback[];
 }) {
   const { handedness } = useSettings();
+  // Colour for a string's marker given the live hint (null = default palette).
+  const hintColor = (stringIdx: number): string | null =>
+    (stringFeedback && FEEDBACK_COLOR[stringFeedback[stringIdx]]) || null;
   const { frets, isBarre, barreFret, barreStart, barreEnd } = chord;
   // Lowest fret drawn in the 4-fret window. 1 = the nut (open position).
   const baseFret = chord.baseFret ?? 1;
@@ -64,8 +76,8 @@ export default function ChordDiagram({
             y1={startY}
             x2={startX + i * stringSpacing}
             y2={startY + 4 * fretSpacing}
-            stroke="var(--color-string)"
-            strokeWidth="1"
+            stroke={hintColor(i) ?? "var(--color-string)"}
+            strokeWidth={hintColor(i) ? "2" : "1"}
           />
         ))}
         {[0, 1, 2, 3, 4].map((i) => (
@@ -97,7 +109,7 @@ export default function ChordDiagram({
               cx={startX + stringIdx * stringSpacing}
               cy={startY + (fret - baseFret + 0.5) * fretSpacing}
               r="8"
-              fill="var(--color-dot)"
+              fill={hintColor(stringIdx) ?? "var(--color-dot)"}
             />
           );
         })}
@@ -122,7 +134,8 @@ export default function ChordDiagram({
                 cy={startY - 10}
                 r="3.5"
                 fill="none"
-                stroke="var(--color-muted)"
+                stroke={hintColor(stringIdx) ?? "var(--color-muted)"}
+                strokeWidth={hintColor(stringIdx) ? "2" : "1"}
               />
             );
           return null;
