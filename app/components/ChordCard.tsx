@@ -1,7 +1,14 @@
 import type { Chord } from "@/app/lib/chord-data";
+import type { StringFeedback } from "@/app/lib/use-chord-detector";
 import ChordDiagram from "./ChordDiagram";
 
-export default function ChordCard({ chord }: { chord: Chord }) {
+export default function ChordCard({
+  chord,
+  stringFeedback,
+}: {
+  chord: Chord;
+  stringFeedback?: StringFeedback[];
+}) {
   return (
     <div
       className="flex flex-col items-center justify-between
@@ -27,7 +34,7 @@ export default function ChordCard({ chord }: { chord: Chord }) {
         </h2>
       </div>
 
-      <ChordDiagram chord={chord} />
+      <ChordDiagram chord={chord} stringFeedback={stringFeedback} />
     </div>
   );
 }

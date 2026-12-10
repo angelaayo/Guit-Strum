@@ -1,5 +1,9 @@
 import { describe, it, expect } from "vitest";
-import { pitchClassForFrequency, frequencyDataToChroma } from "./chroma";
+import {
+  pitchClassForFrequency,
+  frequencyDataToChroma,
+  noteStrength,
+} from "./chroma";
 
 describe("pitchClassForFrequency", () => {
   it("maps reference pitches to the right pitch class (0 = C)", () => {
@@ -61,5 +65,19 @@ describe("frequencyDataToChroma", () => {
   it("returns all zeros for a fully silent spectrum", () => {
     const chroma = frequencyDataToChroma(spectrumWith({}), SR, FFT);
     expect(chroma.every((v) => v === 0)).toBe(true);
+  });
+
+  describe("noteStrength", () => {
+    it("finds energy at a note's fundamental and ignores other notes", () => {
+      const e2 = Math.round(82.41 / binHz); // low E
+      const spectrum = spectrumWith({ [e2]: 0 });
+      expect(noteStrength(spectrum, SR, FFT, 40)).toBeGreaterThan(0); // E2 = MIDI 40
+      expect(noteStrength(spectrum, SR, FFT, 45)).toBe(0); // A2 = MIDI 45, silent
+    });
+
+    it("is zero when the string's note is absent", () => {
+      const chroma = spectrumWith({});
+      expect(noteStrength(chroma, SR, FFT, 55)).toBe(0); // G3
+    });
   });
 });

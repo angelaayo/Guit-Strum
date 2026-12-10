@@ -1,22 +1,31 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { scoreChroma } from "./chord-match";
+import { scoreChroma, STANDARD_TUNING } from "./chord-match";
+import { frequencyDataToChroma, noteStrength } from "./chroma";
 import {
   CORRECT_CONFIDENCE_THRESHOLD,
   MIN_TONE_SHARE,
   MATCH_SUSTAIN_FRAMES,
   REARM_GAP_MS,
+  STRING_HELD_FRACTION,
 } from "./recognition-config";
 
+// Per-string state for the live diagram hint.
+export type StringFeedback = "idle" | "muted" | "detected" | "missing";
+
+function initialStates(frets: number[]): StringFeedback[] {
+  return frets.map((f) => (f < 0 ? "muted" : "idle"));
+}
+
 /**
- * Turns a stream of per-frame chroma vectors into a single, debounced "matched"
- * decision for one target chord. A strum counts only once it has scored above
- * threshold for a few consecutive frames (so a fleeting spike from talking or a
- * bump doesn't pass), and it fires `onMatch` exactly once per strum — the next
- * match needs a beat of silence (the re-arm gap) or a new chord first, which is
- * what keeps repeated-strum practice working without double-counting a held
- * chord.
+ * Turns a stream of raw mic FFT frames into (a) a debounced "matched" decision
+ * for one target chord and (b) a live per-string hint showing which notes are
+ * ringing. A strum counts only once it scores above threshold for a few
+ * consecutive frames (so a fleeting spike from talking or a bump doesn't pass)
+ * and fires `onMatch` exactly once per strum — the next match needs a beat of
+ * silence (the re-arm gap) or a new chord first, which keeps repeated-strum
+ * practice working without double-counting a held chord.
  *
  * Misses are deliberately NOT reported per frame: the mic loop runs several
  * times a second, so recording an attempt on every non-matching frame would
@@ -27,9 +36,17 @@ export function useChordDetector(
   onMatch: () => void,
 ): {
   confidence: number | null;
-  handleFrame: (chroma: number[]) => void;
+  strings: StringFeedback[];
+  handleFrame: (
+    dbData: Float32Array,
+    sampleRate: number,
+    fftSize: number,
+  ) => void;
 } {
   const [confidence, setConfidence] = useState<number | null>(null);
+  const [strings, setStrings] = useState<StringFeedback[]>(() =>
+    initialStates(frets),
+  );
 
   const hitsRef = useRef(0);
   const matchedRef = useRef(false);
@@ -40,8 +57,8 @@ export function useChordDetector(
     onMatchRef.current = onMatch;
   }, [onMatch]);
 
-  // New chord → start a fresh episode. (Confidence isn't reset here; it simply
-  // refreshes on the next mic frame, which avoids a setState-in-effect.)
+  // New chord → start a fresh episode. (confidence/strings aren't reset here;
+  // they refresh on the next mic frame, which avoids a setState-in-effect.)
   useEffect(() => {
     hitsRef.current = 0;
     matchedRef.current = false;
@@ -50,7 +67,11 @@ export function useChordDetector(
 
   // Not memoized: LiveChroma reads the latest handler through a ref, so a fresh
   // identity each render costs nothing and doesn't restart the mic.
-  function handleFrame(chroma: number[]) {
+  function handleFrame(
+    dbData: Float32Array,
+    sampleRate: number,
+    fftSize: number,
+  ) {
     const now =
       typeof performance !== "undefined" ? performance.now() : Date.now();
     // A silent gap between frames ends the previous strum and re-arms us.
@@ -60,8 +81,25 @@ export function useChordDetector(
     }
     lastFrameRef.current = now;
 
+    // Chord decision (octave-folded chroma).
+    const chroma = frequencyDataToChroma(dbData, sampleRate, fftSize);
     const score = scoreChroma(chroma, frets, MIN_TONE_SHARE);
     setConfidence(score);
+
+    // Per-string hint (octave-aware energy at each string's note).
+    const strengths = frets.map((fret, i) =>
+      fret < 0 ? 0 : noteStrength(dbData, sampleRate, fftSize, STANDARD_TUNING[i] + fret),
+    );
+    const loudest = Math.max(0, ...strengths);
+    setStrings(
+      frets.map((fret, i) => {
+        if (fret < 0) return "muted";
+        if (loudest <= 0) return "missing";
+        return strengths[i] >= STRING_HELD_FRACTION * loudest
+          ? "detected"
+          : "missing";
+      }),
+    );
 
     if (score >= CORRECT_CONFIDENCE_THRESHOLD) {
       hitsRef.current += 1;
@@ -75,5 +113,5 @@ export function useChordDetector(
     }
   }
 
-  return { confidence, handleFrame };
+  return { confidence, strings, handleFrame };
 }

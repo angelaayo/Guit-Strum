@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { frequencyDataToChroma } from "@/app/lib/chroma";
 
 // Max AnalyserNode FFT size. At 44.1 kHz this gives ~1.3 Hz bins — fine enough
 // to separate adjacent low notes (E2/F2 are ~5 Hz apart).
@@ -12,15 +11,16 @@ const RMS_GATE = 0.012;
 const EMIT_INTERVAL_MS = 120;
 
 /**
- * On-device mic listener: computes a 12-bin chroma from the Web Audio FFT and
- * hands it to `onChroma` several times a second while sound is present. Drop-in
- * replacement for LiveMicStream's role, but with no WebSocket and no recognizer
- * server — everything runs in the browser.
+ * On-device mic listener: reads the Web Audio FFT spectrum several times a
+ * second while sound is present and hands the raw magnitude data to `onFrame`.
+ * The consumer (useChordDetector) derives both the chroma match and the
+ * per-string hint from it. No WebSocket and no recognizer server — everything
+ * runs in the browser.
  */
 export default function LiveChroma({
-  onChroma,
+  onFrame,
 }: {
-  onChroma: (chroma: number[]) => void;
+  onFrame: (dbData: Float32Array, sampleRate: number, fftSize: number) => void;
 }) {
   const [status, setStatus] = useState<"connecting" | "listening" | "error">(
     "connecting",
@@ -30,10 +30,10 @@ export default function LiveChroma({
 
   // Keep the latest callback in a ref so the audio loop never goes stale and we
   // don't have to tear down the mic when the parent re-renders.
-  const onChromaRef = useRef(onChroma);
+  const onFrameRef = useRef(onFrame);
   useEffect(() => {
-    onChromaRef.current = onChroma;
-  }, [onChroma]);
+    onFrameRef.current = onFrame;
+  }, [onFrame]);
 
   useEffect(() => {
     let cancelled = false;
@@ -84,9 +84,7 @@ export default function LiveChroma({
           if (rms < RMS_GATE) return;
 
           analyser.getFloatFrequencyData(freqData);
-          onChromaRef.current(
-            frequencyDataToChroma(freqData, sampleRate, FFT_SIZE),
-          );
+          onFrameRef.current(freqData, sampleRate, FFT_SIZE);
         };
         raf = requestAnimationFrame(tick);
       } catch (err) {

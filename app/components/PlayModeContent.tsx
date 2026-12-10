@@ -99,7 +99,7 @@ export default function PlayModeContent({
     nextChord();
   }
 
-  const { confidence: lastConfidence, handleFrame } = useChordDetector(
+  const { strings, handleFrame } = useChordDetector(
     game.current.frets,
     handleMatch,
   );
@@ -158,19 +158,12 @@ export default function PlayModeContent({
                 <ChordCard
                   key={`card-${game.current.id}`}
                   chord={game.current}
+                  stringFeedback={strings}
                 />
                 <LiveChroma
                   key={`mic-${game.current.id}`}
-                  onChroma={handleFrame}
+                  onFrame={handleFrame}
                 />
-                {lastConfidence !== null && (
-                  <p
-                    className="font-inter text-xs"
-                    style={{ color: "var(--color-muted)" }}
-                  >
-                    {Math.round(lastConfidence * 100)}% close — keep going
-                  </p>
-                )}
 
                 <button
                   onClick={skipChord}
