@@ -73,22 +73,34 @@ function coverage(detected: number[], target: number[]): number {
   return onChord / total;
 }
 
+/** Build a 12-bin mask (1 = chord tone) from a chord's fret shape. */
+function targetMask(frets: number[]): number[] {
+  const mask = new Array(12).fill(0);
+  for (const midi of fretsToNotes(frets)) mask[midi % 12] = 1;
+  return mask;
+}
+
+/**
+ * Score a 12-bin chroma vector (e.g. from the on-device FFT path in chroma.ts)
+ * against a chord's fret shape, using the same coverage metric as matchChord.
+ * The chroma is already pitch-class folded, so there is no per-string feedback.
+ */
+export function scoreChroma(chroma: number[], frets: number[]): number {
+  return coverage(chroma, targetMask(frets));
+}
+
 /**
  * Score how well a detected note profile matches a target chord's fret shape.
  * `notes` is the recognizer's 88-length activation array (index i -> MIDI 21 + i).
  * `frets` is the chord's per-string fret array (6 strings, -1 = muted).
  */
 export function matchChord(notes: number[], frets: number[]): ChordMatch {
-  const expectedNotes = fretsToNotes(frets);
-
   // Chord decision: chroma coverage over pitch classes. Octave-robust (folded to
   // 12 bins), tolerant of harmonic spill and uneven string energy the way a real
   // chord trainer is, yet still immune to the broadband-noise floor that let any
   // sound clear the threshold (flat noise captures only ~N/12 of its energy).
   const detectedPC = pitchClassProfile(notes);
-  const targetPC = new Array(12).fill(0);
-  for (const midi of expectedNotes) targetPC[midi % 12] = 1;
-  const score = coverage(detectedPC, targetPC);
+  const score = coverage(detectedPC, targetMask(frets));
 
   // Per-string feedback uses exact-octave activation. This is the flaky part
   // (octave confusion), so it is reported but does not gate correctness.

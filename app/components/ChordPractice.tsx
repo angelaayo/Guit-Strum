@@ -2,11 +2,11 @@
 
 import { useState, useEffect } from "react";
 import type { Chord } from "@/app/lib/chord-data";
-import LiveMicStream from "@/app/components/LiveMicStream";
+import LiveChroma from "@/app/components/LiveChroma";
 import { Mic } from "lucide-react";
 import { recordAttempt } from "../lib/record-attempt";
 import { CORRECT_CONFIDENCE_THRESHOLD } from "../lib/recognition-config";
-import { matchChord } from "../lib/chord-match";
+import { scoreChroma } from "../lib/chord-match";
 import { useGameSession } from "@/app/lib/providers";
 
 export default function ChordPractice({ chord }: { chord: Chord }) {
@@ -23,8 +23,8 @@ export default function ChordPractice({ chord }: { chord: Chord }) {
     return () => setInSession(false);
   }, [practicing, setInSession]);
 
-  function handlePrediction(notes: number[]) {
-    const { score } = matchChord(notes, chord.frets);
+  function handlePrediction(chroma: number[]) {
+    const score = scoreChroma(chroma, chord.frets);
     setLastConfidence(score);
 
     if (score >= CORRECT_CONFIDENCE_THRESHOLD) {
@@ -59,7 +59,7 @@ export default function ChordPractice({ chord }: { chord: Chord }) {
 
   return (
     <div className="flex flex-col items-center gap-3">
-      <LiveMicStream key={chord.id} onPrediction={handlePrediction} />
+      <LiveChroma key={chord.id} onChroma={handlePrediction} />
 
       {feedback !== "correct" && lastConfidence !== null && (
         <p
