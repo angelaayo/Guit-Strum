@@ -21,7 +21,12 @@ export default function LiveChroma({
   onFrame,
   onSilence,
 }: {
-  onFrame: (dbData: Float32Array, sampleRate: number, fftSize: number) => void;
+  onFrame: (
+    dbData: Float32Array,
+    sampleRate: number,
+    fftSize: number,
+    rms: number,
+  ) => void;
   onSilence?: () => void;
 }) {
   const [status, setStatus] = useState<"connecting" | "listening" | "error">(
@@ -94,7 +99,7 @@ export default function LiveChroma({
           }
 
           analyser.getFloatFrequencyData(freqData);
-          onFrameRef.current(freqData, sampleRate, FFT_SIZE);
+          onFrameRef.current(freqData, sampleRate, FFT_SIZE, rms);
         };
         raf = requestAnimationFrame(tick);
       } catch (err) {

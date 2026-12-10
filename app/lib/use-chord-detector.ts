@@ -10,7 +10,9 @@ import {
 import {
   CORRECT_CONFIDENCE_THRESHOLD,
   MIN_TONE_SHARE,
-  MATCH_SUSTAIN_FRAMES,
+  STRUM_MIN_SIMULTANEOUS,
+  STRUM_WINDOW_FRAMES,
+  STRUM_MIN_RMS,
   REARM_GAP_MS,
   STRING_PEAK_RATIO,
   STRING_HELD_FRACTION,
@@ -23,14 +25,25 @@ function initialStates(frets: number[]): StringFeedback[] {
   return frets.map((f) => (f < 0 ? "muted" : "idle"));
 }
 
+// Distinct pitch classes (0–11) a chord's fret shape sounds.
+function chordPitchClasses(frets: number[]): number[] {
+  const set = new Set<number>();
+  frets.forEach((fret, i) => {
+    if (fret >= 0) set.add((STANDARD_TUNING[i] + fret) % 12);
+  });
+  return [...set];
+}
+
 /**
  * Turns a stream of raw mic FFT frames into (a) a debounced "matched" decision
  * for one target chord and (b) a live per-string hint showing which notes are
- * ringing. A strum counts only once it scores above threshold for a few
- * consecutive frames (so a fleeting spike from talking or a bump doesn't pass)
- * and fires `onMatch` exactly once per strum — the next match needs a beat of
- * silence (the re-arm gap) or a new chord first, which keeps repeated-strum
- * practice working without double-counting a held chord.
+ * ringing.
+ *
+ * A chord counts only on a *strum*: all of its distinct notes must be sounding
+ * AND they must have arrived together (several crossing into "present" in one
+ * frame), not accumulated from plucking strings one at a time while earlier
+ * ones keep ringing. It fires `onMatch` once per strum; the next match needs a
+ * beat of silence (the re-arm gap) or a new chord first.
  *
  * Misses are deliberately NOT reported per frame: the mic loop runs several
  * times a second, so recording an attempt on every non-matching frame would
@@ -46,6 +59,7 @@ export function useChordDetector(
     dbData: Float32Array,
     sampleRate: number,
     fftSize: number,
+    rms: number,
   ) => void;
   handleSilence: () => void;
 } {
@@ -54,10 +68,11 @@ export function useChordDetector(
     initialStates(frets),
   );
 
-  const hitsRef = useRef(0);
   const matchedRef = useRef(false);
   const lastFrameRef = useRef(0);
   const clearedRef = useRef(true);
+  const prevTonesRef = useRef(0); // bitmask of chord tones present last frame
+  const strumWindowRef = useRef(0); // frames remaining in an open strum window
 
   const onMatchRef = useRef(onMatch);
   useEffect(() => {
@@ -67,9 +82,10 @@ export function useChordDetector(
   // New chord → start a fresh episode. (confidence/strings aren't reset here;
   // they refresh on the next mic frame, which avoids a setState-in-effect.)
   useEffect(() => {
-    hitsRef.current = 0;
     matchedRef.current = false;
     lastFrameRef.current = 0;
+    prevTonesRef.current = 0;
+    strumWindowRef.current = 0;
   }, [frets]);
 
   // Not memoized: LiveChroma reads the latest handler through a ref, so a fresh
@@ -78,17 +94,19 @@ export function useChordDetector(
     dbData: Float32Array,
     sampleRate: number,
     fftSize: number,
+    rms: number,
   ) {
     const now =
       typeof performance !== "undefined" ? performance.now() : Date.now();
     // A silent gap between frames ends the previous strum and re-arms us.
     if (now - lastFrameRef.current > REARM_GAP_MS) {
-      hitsRef.current = 0;
       matchedRef.current = false;
+      prevTonesRef.current = 0;
+      strumWindowRef.current = 0;
     }
     lastFrameRef.current = now;
+    clearedRef.current = false;
 
-    // Chord decision (octave-folded chroma).
     const chroma = frequencyDataToChroma(dbData, sampleRate, fftSize);
     const score = scoreChroma(chroma, frets, MIN_TONE_SHARE);
     setConfidence(score);
@@ -110,25 +128,59 @@ export function useChordDetector(
         return isPeak && isStrong ? "detected" : "missing";
       }),
     );
-    clearedRef.current = false;
 
-    if (score >= CORRECT_CONFIDENCE_THRESHOLD) {
-      hitsRef.current += 1;
-      if (hitsRef.current >= MATCH_SUSTAIN_FRAMES && !matchedRef.current) {
-        matchedRef.current = true;
-        onMatchRef.current();
+    // Which of the chord's distinct tones are present this frame (same share
+    // test the completeness score uses), as a bitmask.
+    const tones = chordPitchClasses(frets);
+    let onChord = 0;
+    for (const pc of tones) onChord += chroma[pc];
+    let presentMask = 0;
+    let presentCount = 0;
+    if (onChord > 0) {
+      for (const pc of tones) {
+        if (chroma[pc] / onChord >= MIN_TONE_SHARE) {
+          presentMask |= 1 << pc;
+          presentCount++;
+        }
       }
-    } else {
-      hitsRef.current = 0;
-      matchedRef.current = false;
+    }
+    const complete = tones.length > 0 && presentCount === tones.length;
+
+    // Count tones that newly crossed into "present" vs. last frame. A strum
+    // lights several at once; plucking one string at a time never does.
+    let newlyAppeared = 0;
+    for (const pc of tones) {
+      if (presentMask & (1 << pc) && !(prevTonesRef.current & (1 << pc))) {
+        newlyAppeared++;
+      }
+    }
+    prevTonesRef.current = presentMask;
+
+    if (newlyAppeared >= STRUM_MIN_SIMULTANEOUS && rms >= STRUM_MIN_RMS) {
+      strumWindowRef.current = STRUM_WINDOW_FRAMES;
+    } else if (strumWindowRef.current > 0) {
+      strumWindowRef.current -= 1;
+    }
+
+    // Fire only on a genuine strum: the full chord, sounding, within the live
+    // strum window, and clean enough overall.
+    if (
+      complete &&
+      strumWindowRef.current > 0 &&
+      score >= CORRECT_CONFIDENCE_THRESHOLD &&
+      !matchedRef.current
+    ) {
+      matchedRef.current = true;
+      onMatchRef.current();
     }
   }
 
   // Mic went quiet: drop the hint so it doesn't linger between strums. Deduped
   // so we only reset once per silent stretch instead of every silent frame.
   function handleSilence() {
-    hitsRef.current = 0;
     matchedRef.current = false;
+    prevTonesRef.current = 0;
+    strumWindowRef.current = 0;
     if (clearedRef.current) return;
     clearedRef.current = true;
     setConfidence(null);
