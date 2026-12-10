@@ -6,8 +6,7 @@ import ChordCard from "@/app/components/ChordCard";
 import LiveChroma from "@/app/components/LiveChroma";
 import GameHeader from "@/app/components/GameHeader";
 import { recordAttempt } from "../lib/record-attempt";
-import { CORRECT_CONFIDENCE_THRESHOLD } from "../lib/recognition-config";
-import { scoreChroma } from "../lib/chord-match";
+import { useChordDetector } from "../lib/use-chord-detector";
 import { useGameSession } from "../lib/providers";
 
 const QUEUE_SIZE = 3;
@@ -45,7 +44,6 @@ export default function PlayModeContent({
   const [countdownValue, setCountdownValue] = useState(3);
   const [streak, setStreak] = useState(0);
   const { setInSession } = useGameSession();
-  const [lastConfidence, setLastConfidence] = useState<number | null>(null);
 
   useEffect(() => {
     setInSession(sessionStarted);
@@ -88,21 +86,23 @@ export default function PlayModeContent({
     });
   }
 
-  function handlePrediction(chroma: number[]) {
-    const score = scoreChroma(chroma, game.current.frets);
-    setLastConfidence(score);
-
-    if (score >= CORRECT_CONFIDENCE_THRESHOLD) {
-      recordAttempt(game.current.id, true);
-      setScore((s) => s + 1);
-      setStreak((s) => s + 1);
-      setLastConfidence(null);
-      nextChord();
-    } else {
-      setStreak(0);
-      recordAttempt(game.current.id, false);
-    }
+  function handleMatch() {
+    recordAttempt(game.current.id, true);
+    setScore((s) => s + 1);
+    setStreak((s) => s + 1);
+    nextChord();
   }
+
+  function skipChord() {
+    recordAttempt(game.current.id, false);
+    setStreak(0);
+    nextChord();
+  }
+
+  const { confidence: lastConfidence, handleFrame } = useChordDetector(
+    game.current.frets,
+    handleMatch,
+  );
 
   return (
     <div
@@ -161,7 +161,7 @@ export default function PlayModeContent({
                 />
                 <LiveChroma
                   key={`mic-${game.current.id}`}
-                  onChroma={handlePrediction}
+                  onChroma={handleFrame}
                 />
                 {lastConfidence !== null && (
                   <p
@@ -173,7 +173,7 @@ export default function PlayModeContent({
                 )}
 
                 <button
-                  onClick={nextChord}
+                  onClick={skipChord}
                   className="w-fit tracking-widest font-semibold border rounded-sm mt-4 font-source-serif px-8 py-2 shadow-md"
                   style={{
                     color: "var(--color-primary)",

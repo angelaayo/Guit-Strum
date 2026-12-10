@@ -1,5 +1,10 @@
 import { describe, it, expect } from "vitest";
-import { fretsToNotes, matchChord, STANDARD_TUNING } from "./chord-match";
+import {
+  fretsToNotes,
+  matchChord,
+  scoreChroma,
+  STANDARD_TUNING,
+} from "./chord-match";
 
 // Build an 88-length profile (index i -> MIDI 21 + i) with the given MIDI notes
 // set to `strength`, everything else 0 — stands in for the recognizer's output.
@@ -58,6 +63,43 @@ describe("matchChord — chord decision", () => {
   it("returns 0 for silence (all-zero profile) instead of NaN", () => {
     const { score } = matchChord(new Array(88).fill(0), C_MAJOR);
     expect(score).toBe(0);
+  });
+});
+
+describe("scoreChroma — coverage × completeness", () => {
+  // C major = C(0) E(4) G(7).
+  const C_MAJOR = [-1, 3, 2, 0, 1, 0];
+  function chroma(set: Record<number, number>): number[] {
+    const c = new Array(12).fill(0);
+    for (const [pc, v] of Object.entries(set)) c[Number(pc)] = v;
+    return c;
+  }
+
+  it("scores a clean, complete triad at the top", () => {
+    const score = scoreChroma(chroma({ 0: 1, 4: 1, 7: 1 }), C_MAJOR, 0.12);
+    expect(score).toBeGreaterThan(0.95);
+  });
+
+  it("marks a partial chord (missing the G) down via completeness", () => {
+    const full = scoreChroma(chroma({ 0: 1, 4: 1, 7: 1 }), C_MAJOR, 0.12);
+    const partial = scoreChroma(chroma({ 0: 1, 4: 1 }), C_MAJOR, 0.12); // no G
+    expect(partial).toBeLessThan(full);
+    expect(partial).toBeCloseTo((2 / 3) * 1); // 2 of 3 tones present, all on-chord
+  });
+
+  it("rejects flat broadband noise (all 12 classes equal)", () => {
+    const score = scoreChroma(new Array(12).fill(1), C_MAJOR, 0.12);
+    expect(score).toBeLessThan(0.3); // ~0.25 coverage, nowhere near a pass
+  });
+
+  it("counts a quiet-but-present tone as present above the share floor", () => {
+    // G carries 1/(1+1+0.3)=~0.13 of the on-chord energy — above a 0.12 floor.
+    const score = scoreChroma(chroma({ 0: 1, 4: 1, 7: 0.3 }), C_MAJOR, 0.12);
+    expect(score).toBeGreaterThan(0.95); // complete, all energy on-chord
+  });
+
+  it("returns 0 for an empty chroma", () => {
+    expect(scoreChroma(new Array(12).fill(0), C_MAJOR, 0.12)).toBe(0);
   });
 });
 
