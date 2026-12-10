@@ -14,9 +14,19 @@ export const CORRECT_CONFIDENCE_THRESHOLD = 0.5;
 // if partial chords still pass; lower if complete chords read as incomplete.
 export const MIN_TONE_SHARE = 0.12;
 
-// How many consecutive passing frames (~120 ms each) before a strum counts. A
-// held chord easily sustains; a fleeting spike from talking or a bump does not.
-export const MATCH_SUSTAIN_FRAMES = 2;
+// Strum detection. A chord counts only when its notes arrive *together* (a
+// strum), not when they pile up from plucking strings one at a time and letting
+// them ring. We watch how many of the chord's tones newly cross into "present"
+// in a single frame: a strum lights several at once, a pluck only one.
+//   STRUM_MIN_SIMULTANEOUS — tones that must newly appear in one frame to open
+//     a strum window. 2 means at least two strings struck at the same moment.
+//   STRUM_WINDOW_FRAMES — how long (~120 ms each) the strum stays "live" after
+//     that, giving a fast strum a moment to complete the chord.
+//   STRUM_MIN_RMS — a strum frame must be at least this loud, so quiet decaying
+//     ring doesn't count as a fresh strike.
+export const STRUM_MIN_SIMULTANEOUS = 2;
+export const STRUM_WINDOW_FRAMES = 3;
+export const STRUM_MIN_RMS = 0.03;
 
 // A gap longer than this between mic frames (i.e. a beat of silence) ends the
 // current strum "episode", re-arming detection so the next strum can score.
