@@ -1,11 +1,10 @@
-// Minimum match score (chord-match.ts scoreChroma, 0..1) to count a strum as
-// correct. The score is coverage × completeness: coverage is the fraction of
-// detected pitch-class energy sitting on the chord's tones (rejects noise and
-// wrong notes), completeness is the fraction of the chord's distinct tones that
-// are actually sounding (rejects "missed a string / played a partial chord").
-// A clean, complete chord lands high; a dyad standing in for a triad or flat
-// noise lands low. Tune against live play: raise toward 0.6 if matching still
-// feels too easy, lower toward 0.4 if genuine chords get rejected.
+// Minimum coverage (fraction of detected pitch-class energy sitting on the
+// chord's tones) to count a strum as correct. This is the noise / wrong-note
+// gate: flat noise lands ~0.25, a mostly-wrong chord lands low, a clean chord
+// lands high. Completeness ("are all the chord's strings ringing?") is handled
+// separately by the per-string detector in useChordDetector, so this only has
+// to catch extra/wrong energy. Raise toward 0.6 if matching feels too easy,
+// lower toward 0.4 if clean chords get rejected.
 export const CORRECT_CONFIDENCE_THRESHOLD = 0.5;
 
 // A chord tone counts as "present" when it carries at least this share of the
@@ -40,7 +39,10 @@ export const REARM_GAP_MS = 250;
 //  - it is at least STRING_HELD_FRACTION of the loudest string in the strum, so
 //    faint bleed from other strings doesn't light it up.
 // Raise STRING_PEAK_RATIO if noise still lights strings; lower it (or
-// STRING_HELD_FRACTION) if strings you are playing read as missing.
+// STRING_HELD_FRACTION) if strings you are playing read as missing. The held
+// fraction is intentionally lenient so a lone quiet string — e.g. the single
+// open D in a G chord, surrounded by three G strings — still registers rather
+// than being drowned out.
 export const STRING_PEAK_RATIO = 4;
-export const STRING_HELD_FRACTION = 0.3;
+export const STRING_HELD_FRACTION = 0.18;
 export const INCORRECT_CONFIDENCE_THRESHOLD = 0.60; // matches Python's floor — anything reported at all is at least this confident

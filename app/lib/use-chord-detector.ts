@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { scoreChroma, STANDARD_TUNING } from "./chord-match";
+import { STANDARD_TUNING } from "./chord-match";
 import {
   bandAverageMagnitude,
   frequencyDataToChroma,
@@ -9,7 +9,6 @@ import {
 } from "./chroma";
 import {
   CORRECT_CONFIDENCE_THRESHOLD,
-  MIN_TONE_SHARE,
   STRUM_MIN_SIMULTANEOUS,
   STRUM_WINDOW_FRAMES,
   STRUM_MIN_RMS,
@@ -108,53 +107,58 @@ export function useChordDetector(
     clearedRef.current = false;
 
     const chroma = frequencyDataToChroma(dbData, sampleRate, fftSize);
-    const score = scoreChroma(chroma, frets, MIN_TONE_SHARE);
-    setConfidence(score);
 
-    // Per-string hint (octave-aware energy at each string's note). A string
-    // lights up only when its note is a real tonal peak (well above the
-    // broadband background, so claps/thumps don't register) AND is loud
-    // relative to the strongest string in the strum.
+    // Coverage: fraction of energy on the chord's tones. The noise / wrong-note
+    // gate — it does NOT judge whether every note is present (that's the
+    // per-string check below), so a chord with one quiet string still scores
+    // high here.
+    const tones = chordPitchClasses(frets);
+    let total = 0;
+    for (let pc = 0; pc < 12; pc++) total += chroma[pc];
+    let onChord = 0;
+    for (const pc of tones) onChord += chroma[pc];
+    const coverage = total > 0 ? onChord / total : 0;
+    setConfidence(coverage);
+
+    // Per-string detection (octave-aware energy at each string's note). A string
+    // counts as ringing only when its note is a real tonal peak (well above the
+    // broadband background, so claps/thumps don't register) AND is at least a
+    // modest fraction of the loudest string — judged per string, so a lone quiet
+    // note isn't drowned out by doubled ones.
     const background = bandAverageMagnitude(dbData, sampleRate, fftSize);
     const strengths = frets.map((fret, i) =>
       fret < 0 ? 0 : noteStrength(dbData, sampleRate, fftSize, STANDARD_TUNING[i] + fret),
     );
     const loudest = Math.max(0, ...strengths);
-    setStrings(
-      frets.map((fret, i) => {
-        if (fret < 0) return "muted";
-        const isPeak = background > 0 && strengths[i] >= STRING_PEAK_RATIO * background;
-        const isStrong = loudest > 0 && strengths[i] >= STRING_HELD_FRACTION * loudest;
-        return isPeak && isStrong ? "detected" : "missing";
-      }),
-    );
+    const states: StringFeedback[] = frets.map((fret, i) => {
+      if (fret < 0) return "muted";
+      const isPeak = background > 0 && strengths[i] >= STRING_PEAK_RATIO * background;
+      const isStrong = loudest > 0 && strengths[i] >= STRING_HELD_FRACTION * loudest;
+      return isPeak && isStrong ? "detected" : "missing";
+    });
+    setStrings(states);
 
-    // Which of the chord's distinct tones are present this frame (same share
-    // test the completeness score uses), as a bitmask.
-    const tones = chordPitchClasses(frets);
-    let onChord = 0;
-    for (const pc of tones) onChord += chroma[pc];
-    let presentMask = 0;
-    let presentCount = 0;
-    if (onChord > 0) {
-      for (const pc of tones) {
-        if (chroma[pc] / onChord >= MIN_TONE_SHARE) {
-          presentMask |= 1 << pc;
-          presentCount++;
-        }
+    // Completeness from the per-string result: the chord is complete when every
+    // one of its distinct tones has at least one detected string.
+    let coveredMask = 0;
+    frets.forEach((fret, i) => {
+      if (fret >= 0 && states[i] === "detected") {
+        coveredMask |= 1 << ((STANDARD_TUNING[i] + fret) % 12);
       }
-    }
-    const complete = tones.length > 0 && presentCount === tones.length;
+    });
+    let coveredCount = 0;
+    for (const pc of tones) if (coveredMask & (1 << pc)) coveredCount++;
+    const complete = tones.length > 0 && coveredCount === tones.length;
 
-    // Count tones that newly crossed into "present" vs. last frame. A strum
+    // Count tones that newly crossed into "covered" vs. last frame. A strum
     // lights several at once; plucking one string at a time never does.
     let newlyAppeared = 0;
     for (const pc of tones) {
-      if (presentMask & (1 << pc) && !(prevTonesRef.current & (1 << pc))) {
+      if (coveredMask & (1 << pc) && !(prevTonesRef.current & (1 << pc))) {
         newlyAppeared++;
       }
     }
-    prevTonesRef.current = presentMask;
+    prevTonesRef.current = coveredMask;
 
     if (newlyAppeared >= STRUM_MIN_SIMULTANEOUS && rms >= STRUM_MIN_RMS) {
       strumWindowRef.current = STRUM_WINDOW_FRAMES;
@@ -162,12 +166,12 @@ export function useChordDetector(
       strumWindowRef.current -= 1;
     }
 
-    // Fire only on a genuine strum: the full chord, sounding, within the live
-    // strum window, and clean enough overall.
+    // Fire only on a genuine strum: the full chord ringing, within the live
+    // strum window, and clean enough overall (coverage).
     if (
       complete &&
       strumWindowRef.current > 0 &&
-      score >= CORRECT_CONFIDENCE_THRESHOLD &&
+      coverage >= CORRECT_CONFIDENCE_THRESHOLD &&
       !matchedRef.current
     ) {
       matchedRef.current = true;
