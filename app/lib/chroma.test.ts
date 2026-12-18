@@ -3,7 +3,7 @@ import {
   pitchClassForFrequency,
   frequencyDataToChroma,
   noteStrength,
-  bandAverageMagnitude,
+  bandBackgroundMagnitude,
 } from "./chroma";
 
 describe("pitchClassForFrequency", () => {
@@ -82,7 +82,7 @@ describe("frequencyDataToChroma", () => {
     });
   });
 
-  describe("bandAverageMagnitude (clap vs. tonal note)", () => {
+  describe("bandBackgroundMagnitude (clap vs. tonal note)", () => {
     // A flat (broadband, clap-like) spectrum across the band at a fixed level.
     function flatSpectrum(db: number): Float32Array {
       const data = new Float32Array(FFT / 2).fill(-Infinity);
@@ -92,21 +92,37 @@ describe("frequencyDataToChroma", () => {
       return data;
     }
 
-    it("flat broadband sound barely peaks above its own average", () => {
+    it("flat broadband sound barely peaks above its own background", () => {
       const flat = flatSpectrum(-20);
-      const avg = bandAverageMagnitude(flat, SR, FFT);
+      const bg = bandBackgroundMagnitude(flat, SR, FFT);
       const peak = noteStrength(flat, SR, FFT, 40); // E2
       // A clap: the 'peak' at any note is about the background — ratio ~1.
-      expect(peak / avg).toBeLessThan(2);
+      expect(peak / bg).toBeLessThan(2);
     });
 
-    it("a single plucked note towers over the background average", () => {
+    it("a single plucked note towers over the background", () => {
       const e2 = Math.round(82.41 / binHz);
       const spectrum = flatSpectrum(-60); // quiet broadband floor
       spectrum[e2] = 0; // one strong tonal peak
-      const avg = bandAverageMagnitude(spectrum, SR, FFT);
+      const bg = bandBackgroundMagnitude(spectrum, SR, FFT);
       const peak = noteStrength(spectrum, SR, FFT, 40);
-      expect(peak / avg).toBeGreaterThan(4); // clears the peak-ratio gate
+      expect(peak / bg).toBeGreaterThan(4); // clears the peak-ratio gate
+    });
+
+    it("keeps every note detectable in a dense strum (median, not mean)", () => {
+      // Six string fundamentals of a G chord struck together over a quiet floor.
+      const spectrum = flatSpectrum(-60);
+      const midis = [43, 47, 50, 55, 59, 67]; // G2 B2 D3 G3 B3 G4
+      for (const m of midis) {
+        const f = 440 * Math.pow(2, (m - 69) / 12);
+        spectrum[Math.round(f / binHz)] = 0; // strong peaks
+      }
+      const bg = bandBackgroundMagnitude(spectrum, SR, FFT);
+      // The background stays near the floor (peaks are a tiny minority of bins),
+      // so each string's note still clears the peak-ratio gate.
+      for (const m of midis) {
+        expect(noteStrength(spectrum, SR, FFT, m) / bg).toBeGreaterThan(4);
+      }
     });
   });
 });
