@@ -52,13 +52,16 @@ export function noteStrength(
 }
 
 /**
- * Mean linear magnitude across the guitar band — the spectrum's "background"
- * level. A plucked string sits far above it (a sharp tonal peak); broadband
- * sound like a clap, a thump or typing is roughly flat, so its peaks barely
- * exceed the average. Comparing a note's peak to this average is what lets the
- * per-string hint tell a real strum from noise.
+ * Median linear magnitude across the guitar band — the spectrum's "background"
+ * (noise-floor) level. The median tracks the quiet gaps *between* the notes'
+ * frequencies, so it stays low whether one string rings or all six do; a real
+ * note towers over it in both cases. (A mean would balloon as more strings are
+ * added, making each note harder to detect in a full strum — the opposite of
+ * what we want.) Broadband sound like a clap or a thump fills every bin, so its
+ * median rises to meet its peaks and nothing stands out — which is how the
+ * per-string hint tells a real strum from noise.
  */
-export function bandAverageMagnitude(
+export function bandBackgroundMagnitude(
   dbData: Float32Array,
   sampleRate: number,
   fftSize: number,
@@ -68,14 +71,16 @@ export function bandAverageMagnitude(
 
   const minBin = Math.max(1, Math.floor(MIN_FREQ / binHz));
   const maxBin = Math.min(dbData.length - 1, Math.ceil(MAX_FREQ / binHz));
-  let sum = 0;
-  let count = 0;
+  const mags: number[] = [];
   for (let i = minBin; i <= maxBin; i++) {
     const db = dbData[i];
-    sum += Number.isFinite(db) ? Math.pow(10, db / 20) : 0;
-    count++;
+    mags.push(Number.isFinite(db) ? Math.pow(10, db / 20) : 0);
   }
-  return count > 0 ? sum / count : 0;
+  if (mags.length === 0) return 0;
+
+  mags.sort((a, b) => a - b);
+  const mid = mags.length >> 1;
+  return mags.length % 2 ? mags[mid] : (mags[mid - 1] + mags[mid]) / 2;
 }
 
 /**

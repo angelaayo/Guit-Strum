@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { STANDARD_TUNING } from "./chord-match";
 import {
-  bandAverageMagnitude,
+  bandBackgroundMagnitude,
   frequencyDataToChroma,
   noteStrength,
 } from "./chroma";
@@ -125,14 +125,17 @@ export function useChordDetector(
     // broadband background, so claps/thumps don't register) AND is at least a
     // modest fraction of the loudest string — judged per string, so a lone quiet
     // note isn't drowned out by doubled ones.
-    const background = bandAverageMagnitude(dbData, sampleRate, fftSize);
+    const background = bandBackgroundMagnitude(dbData, sampleRate, fftSize);
     const strengths = frets.map((fret, i) =>
       fret < 0 ? 0 : noteStrength(dbData, sampleRate, fftSize, STANDARD_TUNING[i] + fret),
     );
     const loudest = Math.max(0, ...strengths);
     const states: StringFeedback[] = frets.map((fret, i) => {
       if (fret < 0) return "muted";
-      const isPeak = background > 0 && strengths[i] >= STRING_PEAK_RATIO * background;
+      // Real tonal peak above the noise floor, and loud enough vs the strongest
+      // string. The strong-vs-loudest test is what rules out silent strings, so
+      // the peak test needs no separate zero-background guard.
+      const isPeak = strengths[i] >= STRING_PEAK_RATIO * background;
       const isStrong = loudest > 0 && strengths[i] >= STRING_HELD_FRACTION * loudest;
       return isPeak && isStrong ? "detected" : "missing";
     });
